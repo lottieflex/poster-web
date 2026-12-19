@@ -1,0 +1,119 @@
+/*
+ * @lottieflex/poster/dotlottie — the poster for the dotLottie player (`@lottiefiles/dotlottie-web`), which plays
+ * `.lottie` and `.json` files on a <canvas>. LottieFlex — https://lottieflex.com/ · MIT License
+ *
+ *   import { DotLottie } from '@lottiefiles/dotlottie-web';
+ *   import { withPoster } from '@lottieflex/poster/dotlottie';
+ *
+ *   const config = { canvas, src: '/animation.lottie', autoplay: true, loop: true };
+ *   withPoster(new DotLottie(config), config);
+ *
+ * What it does, when the file carries a poster:
+ *   · until the player has drawn its first frame, the poster fills the canvas (as its background, `contain`), so there
+ *     is no empty box while the player and the file load;
+ *   · when the file cannot be played (`loadError`), the poster stays — the file's fallback;
+ *   · `destroy()`, or the function `withPoster` returns, takes it away and puts the canvas back as it was.
+ * A file without a poster is untouched. Nothing is drawn on the canvas: the poster is the canvas's CSS background, and
+ * the player's first frame covers it.
+ *
+ * Where the file comes from: `config.data` when the player was given its bytes or JSON, else `config.src`, read once
+ * more here (the browser usually answers it from its cache). Nothing else is ever fetched.
+ *
+ * No import of the player itself: any object with `addEventListener` / `removeEventListener` and dotLottie's
+ * events (`load`, `render`, `loadError`, `destroy`) works, so it takes no dependency and no version of the player.
+ */
+import { readLottieFlexPoster } from './index.js';
+
+/** The part of a dotLottie player this needs. */
+export interface DotLottieLike {
+  addEventListener(type: string, listener: (event: unknown) => void): void;
+  removeEventListener?(type: string, listener: (event: unknown) => void): void;
+  readonly isLoaded?: boolean;
+}
+
+/** The player's own config (what was passed to `new DotLottie`): where the file is, and the canvas it draws on. */
+export interface DotLottieSource {
+  readonly canvas?: unknown;
+  readonly src?: string;
+  readonly data?: string | ArrayBuffer | Record<string, unknown>;
+}
+
+async function sourceBytes(source: DotLottieSource): Promise<Parameters<typeof readLottieFlexPoster>[0] | null> {
+  if (source.data !== undefined) return source.data as Parameters<typeof readLottieFlexPoster>[0];
+  if (typeof source.src !== 'string' || typeof fetch !== 'function') return null;
+  try {
+    const response = await fetch(source.src);
+    return response.ok ? response : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shows the poster of the player's file on its canvas until the animation draws, and keeps it when the file cannot
+ * play. Returns a function that removes it (the player's `destroy` does too).
+ */
+export function withPoster<T extends DotLottieLike>(player: T, source: DotLottieSource): () => void {
+  const canvas = source.canvas;
+  if (typeof HTMLCanvasElement === 'undefined' || !(canvas instanceof HTMLCanvasElement)) return () => {};
+  const style = canvas.style;
+  const before = {
+    backgroundImage: style.backgroundImage,
+    backgroundSize: style.backgroundSize,
+    backgroundPosition: style.backgroundPosition,
+    backgroundRepeat: style.backgroundRepeat,
+  };
+  let url: string | undefined;
+  let drawn = false;
+  let failed = false;
+  let removed = false;
+
+  const hide = () => {
+    if (!url) return;
+    Object.assign(style, before);
+    URL.revokeObjectURL(url);
+    url = undefined;
+  };
+  const show = (image: Blob) => {
+    if (removed || url || (drawn && !failed)) return;
+    url = URL.createObjectURL(image);
+    Object.assign(style, {
+      backgroundImage: `url("${url}")`,
+      backgroundSize: 'contain',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
+    });
+  };
+  const onRender = () => {
+    if (failed || drawn) return;
+    drawn = true;
+    /* One more frame, so the animation's first frame is on screen before the poster goes. */
+    requestAnimationFrame(() => {
+      if (!failed) hide();
+    });
+  };
+  const onLoadError = () => {
+    failed = true;
+    void poster.then((image) => image && show(image));
+  };
+  const remove = () => {
+    removed = true;
+    hide();
+    player.removeEventListener?.('render', onRender);
+    player.removeEventListener?.('loadError', onLoadError);
+    player.removeEventListener?.('destroy', remove);
+  };
+
+  player.addEventListener('render', onRender);
+  player.addEventListener('loadError', onLoadError);
+  player.addEventListener('destroy', remove);
+
+  const poster = sourceBytes(source)
+    .then((bytes) => (bytes === null ? null : readLottieFlexPoster(bytes)))
+    .then((read) => read?.image ?? null)
+    .catch(() => null);
+  void poster.then((image) => {
+    if (image) show(image);
+  });
+  return remove;
+}

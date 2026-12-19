@@ -1,0 +1,75 @@
+{
+  "name": "@lottieflex/poster",
+  "version": "0.1.3",
+  "description": "Show the poster a LottieFlex file carries — a still image of the animation stored inside the Lottie JSON or dotLottie file — while it loads and if it fails. For lottie-web, the dotLottie player, or your own player. https://lottieflex.com/",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "./dist/auto.js",
+    "./src/auto.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "default": "./dist/auto.js"
+    },
+    "./dotlottie": {
+      "types": "./dist/dotlottie.d.ts",
+      "default": "./dist/dotlottie.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "lottie-web": ">=5.7.0"
+  },
+  "peerDependenciesMeta": {
+    "lottie-web": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "lottie-web": "5.13.0",
+    "typescript": "^5.7.2"
+  },
+  "homepage": "https://lottieflex.com/",
+  "author": "LottieFlex (https://lottieflex.com/)",
+  "keywords": [
+    "lottie",
+    "dotlottie",
+    "lottie-web",
+    "poster",
+    "placeholder",
+    "fallback",
+    "animation",
+    "webp",
+    "lottieflex",
+    "dotlottie-web",
+    "lottie-player",
+    "bodymovin",
+    "thumbnail",
+    "preview",
+    "loading",
+    "lazy-loading",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lottieflex/poster-web.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lottieflex/poster-web/issues"
+  }
+}

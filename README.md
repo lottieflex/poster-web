@@ -14,6 +14,8 @@
 
 ---
 
+> **LottieFlex is launching soon.** The website and the editor open at launch; this library already works today.
+
 A Lottie animation shows nothing until its player has loaded, read the file and drawn the first frame — an empty box
 on a slow connection, and for good if the file cannot play. A **LottieFlex poster** fixes that: one frame of the
 animation, saved as a WebP image **inside the file itself**. This library shows it the moment the file is read,

@@ -1,6 +1,6 @@
 {
   "name": "@lottieflex/poster",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Show the poster a LottieFlex file carries — a still image of the animation stored inside the Lottie JSON or dotLottie file — while it loads and if it fails. For lottie-web, the dotLottie player, or your own player. https://lottieflex.com/",
   "license": "MIT",
   "type": "module",

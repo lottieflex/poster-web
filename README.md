@@ -371,3 +371,5 @@ The library has no runtime dependencies; TypeScript is the only build tool.
 ## License
 
 MIT © [LottieFlex](https://lottieflex.com/)
+
+The LottieFlex and NeoLottie names and logos belong to LottieFlex. The MIT License covers the code only, not the names or logos.

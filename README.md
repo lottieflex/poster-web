@@ -20,15 +20,16 @@
 
 A Lottie animation shows nothing until its player has loaded, read the file and drawn the first frame — an empty box
 on a slow connection, and for good if the file cannot play. A **LottieFlex poster** fixes that: one frame of the
-animation, saved as a WebP image **inside the file itself**. This library shows it the moment the file is read,
-removes it once the animation is on screen, and keeps it if the animation fails.
+animation, saved as a WebP image **at the start of the file itself**. This library shows it from the first kilobytes, while
+the rest of the file is still downloading, removes it once the animation is on screen, and keeps it if the animation fails.
 
 - **One file.** The poster travels inside the Lottie JSON or dotLottie file. Nothing extra to host, name or keep in sync.
+- **Does not wait for the file.** The poster comes first in the file, so a 2 MB animation shows it as soon as a 20 kB one.
 - **Plays everywhere as before.** Every Lottie player ignores the poster, so the same file still works in any app.
 - **Web, iOS and Android.** For [lottie-web](#lottie-web), the [dotLottie player](#dotlottie-player),
   [lottie-ios](#ios) and [lottie-compose](#android) — or [read the image yourself](#your-own-player) for any other player.
 - **Two lines of code.** Install the library, swap in its view or import it once; the poster appears on its own.
-- **Small and dependency-free.** About 14 kB on npm, no runtime dependencies, TypeScript types included.
+- **Small and dependency-free.** About 17 kB on npm, no runtime dependencies, TypeScript types included.
 - **Safe with any file.** A file without a poster is left untouched; a damaged or hostile file gives `null`, never an error.
 
 Made by [LottieFlex](https://lottieflex.com/), the editor that writes these files.
@@ -91,7 +92,8 @@ lottie.loadAnimation({
 
 Import it **once**, anywhere in your app. From then on every `lottie.loadAnimation(...)` whose file has a poster:
 
-- shows the poster over the container as soon as the file is read, so there is no empty box while images load;
+- shows the poster over the container from the first kilobytes of the file, so there is no empty box while the rest of the
+  file and its images load;
 - removes it one frame after the animation has drawn (its DOM built and its images loaded);
 - keeps it if lottie-web reports the animation failed;
 - removes it on `destroy()`.
@@ -122,15 +124,28 @@ Pass the player and the **same config** you gave it. The poster fills the canvas
 removed on `destroy()` — or earlier, by calling the function `withPoster` returns. Nothing is drawn on the canvas,
 and its previous inline background is put back.
 
-The file is read from `config.data` when you passed the bytes or JSON, otherwise from `config.src` once more (the
-browser usually answers from its cache).
+The poster is read from `config.data` when you passed the bytes or JSON, otherwise from the start of `config.src`; that
+second reading stops as soon as the poster has arrived.
+
+### Show it with the page's own pictures
+
+A script can only ask for the file once it runs. One line in the page's `<head>` lets the browser ask for it at once, with the
+pictures of the page:
+
+```html
+<link rel="preload" as="fetch" crossorigin href="/animations/hero.lottie">
+```
+
+Use it for an animation at the top of a page, with the dotLottie player or your own. With lottie-web it does not help: the
+player's own script is what the poster waits for.
+
+> **The poster comes first in files exported since 27 December 2026.** In a file exported before, it is at the end, and is shown
+> once the whole file has arrived. Export the file again to put it first.
 
 ### Files on an assets link
 
-A poster inside a file can only be shown once the file has arrived. LottieFlex also publishes it **beside** every file on
-an assets link, as `poster.webp`. For those files both `@lottieflex/poster/auto` and `withPoster` ask for that image at
-once, so the poster is there while a large file is still on its way, and stays if the file never arrives. There is
-nothing to set up.
+LottieFlex also publishes the poster **beside** every file on an assets link, as `poster.webp`. For those files both `@lottieflex/poster/auto` and `withPoster` ask for that image at
+once, so the poster is there even if the file itself never arrives. There is nothing to set up.
 
 You get the same from your own server: name the file `animation.json` or `animation.lottie`, and put the poster next to it as
 `poster.webp`. With any other file name nothing extra is requested, and without a `poster.webp` the poster inside the file is used.
@@ -352,6 +367,9 @@ The poster is ordinary metadata, open for any tool to read or write.
 }
 ```
 
+`metadata` is written before `layers` and `assets`, and in a dotLottie archive `lottieflex/poster.webp` is before the images and
+the animation, stored as it is: a reader finds the poster in the first bytes. The order means nothing to a player.
+
 In a dotLottie file `data` is replaced by `"path": "lottieflex/poster.webp"`. The image is kept outside `images/` on
 purpose: dotLottie readers treat every file there as an image of the animation, while `lottieflex/` is outside every
 folder the format defines, so players and readers skip it.
@@ -372,8 +390,8 @@ folder the format defines, so players and readers skip it.
 
 For the web library:
 
-- **Only your own addresses.** It may make two requests, both to where your player already loads the file: the
-  `poster.webp` beside a file on an [assets link](#files-on-an-assets-link), and `config.src` once more in `withPoster`.
+- **Only your own addresses.** It asks only where your player already loads the file: for the start of that file, stopped once
+  the poster is found or known not to be there, and for the `poster.webp` beside a file on an [assets link](#files-on-an-assets-link).
 - **No dependencies.** The dotLottie archive is read by the library itself, with every offset checked against the
   file's length.
 - **Bounded memory.** An archive whose poster would inflate past 16 MB, or whose animation would pass 128 MB, is

@@ -16,14 +16,16 @@
  * A file without a poster is untouched. Nothing is drawn on the canvas: the poster is the canvas's CSS background, and
  * the player's first frame covers it.
  *
- * Where the poster comes from: for a file on a LottieFlex asset link, the image published beside it (`poster.webp`),
- * which does not wait for the file. Else the file: `config.data` when the player was given its bytes or JSON, or
- * `config.src`, read once more here (the browser usually answers it from its cache). Nothing else is ever fetched.
+ * Where the poster comes from: for a file on a LottieFlex asset link, the image published beside it (`poster.webp`).
+ * Else the file: `config.data` when the player was given its bytes or JSON, or `config.src`, read here as it arrives.
+ * LottieFlex writes the poster at the start of a file, so its first kilobytes are enough: the poster is shown while the
+ * rest is still on its way, and this second reading stops there. Nothing else is ever fetched.
  *
  * No import of the player itself: any object with `addEventListener` / `removeEventListener` and dotLottie's
  * events (`load`, `render`, `loadError`, `destroy`) works, so it takes no dependency and no version of the player.
  */
 import { linkedPosterUrl, readLottieFlexPoster } from './index.js';
+import { posterFromStream } from './stream.js';
 
 /** The part of a dotLottie player this needs. */
 export interface DotLottieLike {
@@ -39,15 +41,13 @@ export interface DotLottieSource {
   readonly data?: string | ArrayBuffer | Record<string, unknown>;
 }
 
-async function sourceBytes(source: DotLottieSource): Promise<Parameters<typeof readLottieFlexPoster>[0] | null> {
-  if (source.data !== undefined) return source.data as Parameters<typeof readLottieFlexPoster>[0];
+const imageOf = async (file: Parameters<typeof readLottieFlexPoster>[0]): Promise<Blob | null> => (await readLottieFlexPoster(file))?.image ?? null;
+
+async function insideFile(source: DotLottieSource): Promise<Blob | null> {
+  if (source.data !== undefined) return imageOf(source.data as Parameters<typeof readLottieFlexPoster>[0]);
   if (typeof source.src !== 'string' || typeof fetch !== 'function') return null;
-  try {
-    const response = await fetch(source.src);
-    return response.ok ? response : null;
-  } catch {
-    return null;
-  }
+  const response = await fetch(source.src);
+  return response.ok ? posterFromStream(response, imageOf) : null;
 }
 
 /** The address of the image published beside the file, once it has loaded; `null` when there is none. */
@@ -122,11 +122,7 @@ export function withPoster<T extends DotLottieLike>(player: T, source: DotLottie
   player.addEventListener('destroy', remove);
 
   const poster: Promise<Blob | string | null> = besideFile(source)
-    .then(async (beside) => {
-      if (beside) return beside;
-      const bytes = await sourceBytes(source);
-      return bytes === null ? null : ((await readLottieFlexPoster(bytes))?.image ?? null);
-    })
+    .then<Blob | string | null>((beside) => beside ?? insideFile(source))
     .catch(() => null);
   void poster.then((image) => {
     if (image) show(image);

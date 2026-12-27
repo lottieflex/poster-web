@@ -7,8 +7,10 @@
  * What it does, for each `lottie.loadAnimation(...)` whose file carries a poster:
  *   · from the moment the file is read until the animation has drawn (its DOM built and its images loaded), the
  *     poster covers the container, so there is no empty box while images load;
- *   · for a file on a LottieFlex asset link, the image published beside it (`poster.webp`) is shown at once, before the
- *     file itself has arrived, and stays when the file never does;
+ *   · it does not wait for the whole file: LottieFlex writes the poster at the start of a file, so its first kilobytes are
+ *     read here as they arrive, and the poster is shown while the rest is still on its way;
+ *   · for a file on a LottieFlex asset link, the image published beside it (`poster.webp`) is shown, so also when the file
+ *     itself never arrives;
  *   · when the animation cannot be drawn (lottie-web reports a failure), the poster stays — the file's fallback;
  *   · `destroy()` removes it.
  * A file without a poster is untouched, and so is the animation itself: the poster is an `<img>` laid over it.
@@ -18,6 +20,7 @@
  */
 import lottie from 'lottie-web';
 import { linkedPosterUrl, posterFromAnimation } from './index.js';
+import { posterFromStream } from './stream.js';
 
 type LottieItem = ReturnType<typeof lottie.loadAnimation> & {
   animationData?: { assets?: Array<{ p?: unknown; w?: unknown }> };
@@ -38,6 +41,7 @@ export function attachPoster(item: LottieItem, container: Element | null | undef
   let drawn = false;
   let failed = false;
   let gone = false;
+  let stop: AbortController | undefined;
 
   const place = (poster: HTMLImageElement) => {
     image = poster;
@@ -56,12 +60,14 @@ export function attachPoster(item: LottieItem, container: Element | null | undef
     container.appendChild(image);
   };
   const wanted = () => !image && !gone && (!drawn || failed);
+  const showImage = (poster: Blob) => {
+    const inside = document.createElement('img');
+    inside.src = URL.createObjectURL(poster);
+    place(inside);
+  };
   const show = () => {
     const poster = wanted() ? posterFromAnimation(item.animationData) : null;
-    if (!poster) return;
-    const inside = document.createElement('img');
-    inside.src = URL.createObjectURL(poster.image);
-    place(inside);
+    if (poster) showImage(poster.image);
   };
   const hide = () => {
     if (!image) return;
@@ -74,6 +80,7 @@ export function attachPoster(item: LottieItem, container: Element | null | undef
     const imagesLoaded = !hasImages(item) || item.imagePreloader?.loadedImages?.() !== false;
     if (!item.isLoaded || !imagesLoaded) return;
     drawn = true;
+    stop?.abort();
     /* Wait one frame so the animation's first frame is on screen before the poster goes. */
     requestAnimationFrame(() => {
       if (!failed) hide();
@@ -93,8 +100,22 @@ export function attachPoster(item: LottieItem, container: Element | null | undef
   item.addEventListener('data_failed', fail as () => void);
   item.addEventListener('destroy', () => {
     gone = true;
+    stop?.abort();
     hide();
   });
+  item.addEventListener('data_ready', () => stop?.abort());
+  /* The start of the file, read beside lottie-web's own download of it and stopped as soon as the poster is found. */
+  const start = async (address: string) => {
+    if (typeof fetch !== 'function' || !wanted()) return;
+    stop = new AbortController();
+    try {
+      const response = await fetch(address, { signal: stop.signal });
+      const poster = response.ok ? await posterFromStream(response) : null;
+      if (poster && wanted()) showImage(poster);
+    } catch {
+      /* Stopped, or not reachable: the poster is then read from the file lottie-web loads. */
+    }
+  };
   /* The image beside a published file does not wait for the file. It is placed only once it has loaded. */
   const linked = linkedPosterUrl(path);
   if (linked) {
@@ -102,8 +123,9 @@ export function attachPoster(item: LottieItem, container: Element | null | undef
     beside.onload = () => {
       if (wanted()) place(beside);
     };
+    beside.onerror = () => void start(path!);
     beside.src = linked;
-  }
+  } else if (path) void start(path);
   /* Data passed inline is read before `loadAnimation` returns. */
   if (item.animationData) {
     show();

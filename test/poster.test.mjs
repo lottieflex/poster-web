@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { linkedPosterUrl, readLottieFlexPoster, posterFromAnimation } from '../dist/index.js';
+import { earlyPoster } from '../dist/stream.js';
 
 const fixture = (name) => readFile(new URL(`./fixtures/${name}`, import.meta.url));
 const webp = await fixture('poster.webp');
@@ -54,4 +55,15 @@ test('the poster beside a file: only for the names an assets link has', () => {
     assert.equal(linkedPosterUrl(`https://cdn.example/a/${name}?v=2`), 'https://cdn.example/a/poster.webp');
   }
   for (const other of ['https://site.example/hero.json', '{"v":"5.7.0"}', '', undefined, null, {}]) assert.equal(linkedPosterUrl(other), null);
+});
+
+test('a poster at the start is found in the first bytes, and one further on is known not to be there', async () => {
+  const { metadata, ...rest } = JSON.parse(await fixture('with-poster.json'));
+  const first = Buffer.from(JSON.stringify({ metadata, ...rest, nm: 'x'.repeat(5000) }));
+  const look = earlyPoster();
+  let read = 0, found;
+  while (found === undefined && read < first.length) found = look(first.subarray(read, (read += 100)));
+  assert.deepEqual(await bytesOf(found), webp);
+  assert.ok(read < 1000);
+  assert.equal(earlyPoster()(Buffer.from(JSON.stringify({ ...rest, metadata }))), null);
 });

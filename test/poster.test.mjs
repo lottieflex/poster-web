@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { readLottieFlexPoster, posterFromAnimation } from '../dist/index.js';
+import { linkedPosterUrl, readLottieFlexPoster, posterFromAnimation } from '../dist/index.js';
 
 const fixture = (name) => readFile(new URL(`./fixtures/${name}`, import.meta.url));
 const webp = await fixture('poster.webp');
@@ -47,4 +47,11 @@ test('no poster, not Lottie, or damaged: null, never an error', async () => {
 
 test('a ZIP bomb is refused', async () => {
   assert.equal(await readLottieFlexPoster(await fixture('bomb.lottie')), null);
+});
+
+test('the poster beside a file: only for the names an assets link has', () => {
+  for (const name of ['animation.json', 'animation-optimized.json', 'animation.lottie', 'animation-optimized.lottie']) {
+    assert.equal(linkedPosterUrl(`https://cdn.example/a/${name}?v=2`), 'https://cdn.example/a/poster.webp');
+  }
+  for (const other of ['https://site.example/hero.json', '{"v":"5.7.0"}', '', undefined, null, {}]) assert.equal(linkedPosterUrl(other), null);
 });

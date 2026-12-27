@@ -28,7 +28,7 @@ removes it once the animation is on screen, and keeps it if the animation fails.
 - **Web, iOS and Android.** For [lottie-web](#lottie-web), the [dotLottie player](#dotlottie-player),
   [lottie-ios](#ios) and [lottie-compose](#android) — or [read the image yourself](#your-own-player) for any other player.
 - **Two lines of code.** Install the library, swap in its view or import it once; the poster appears on its own.
-- **Small and dependency-free.** About 11 kB on npm, no runtime dependencies, TypeScript types included.
+- **Small and dependency-free.** About 14 kB on npm, no runtime dependencies, TypeScript types included.
 - **Safe with any file.** A file without a poster is left untouched; a damaged or hostile file gives `null`, never an error.
 
 Made by [LottieFlex](https://lottieflex.com/), the editor that writes these files.
@@ -96,6 +96,8 @@ Import it **once**, anywhere in your app. From then on every `lottie.loadAnimati
 - keeps it if lottie-web reports the animation failed;
 - removes it on `destroy()`.
 
+A file on a **LottieFlex assets link** shows its poster even sooner: see [Files on an assets link](#files-on-an-assets-link).
+
 The poster is an `<img>` laid over the container (`object-fit: contain`, `aria-hidden`, no pointer events). The
 animation itself is not touched. Works with `path` and with inline `animationData`.
 
@@ -122,6 +124,16 @@ and its previous inline background is put back.
 
 The file is read from `config.data` when you passed the bytes or JSON, otherwise from `config.src` once more (the
 browser usually answers from its cache).
+
+### Files on an assets link
+
+A poster inside a file can only be shown once the file has arrived. LottieFlex also publishes it **beside** every file on
+an assets link, as `poster.webp`. For those files both `@lottieflex/poster/auto` and `withPoster` ask for that image at
+once, so the poster is there while a large file is still on its way, and stays if the file never arrives. There is
+nothing to set up.
+
+You get the same from your own server: name the file `animation.json` or `animation.lottie`, and put the poster next to it as
+`poster.webp`. With any other file name nothing extra is requested, and without a `poster.webp` the poster inside the file is used.
 
 ### Your own player
 
@@ -269,6 +281,15 @@ function posterFromAnimation(animation: unknown): LottieFlexPoster | null;
 The same, synchronous, for an animation that is already parsed (what a player holds). Only Lottie JSON keeps its
 poster inline; for a dotLottie archive use `readLottieFlexPoster`.
 
+### `linkedPosterUrl(file)`
+
+```ts
+function linkedPosterUrl(file: unknown): string | null;
+```
+
+The address of the poster beside a file on an [assets link](#files-on-an-assets-link), or `null` for any other address. It
+asks for nothing itself: use it to show that image in your own player.
+
 ### `LottieFlexPoster`
 
 | Field | Type | Meaning |
@@ -292,8 +313,9 @@ and `destroy` works, so it fits every version of the player.
 ### `@lottieflex/poster/auto`
 
 A side-effect import for lottie-web (see [above](#lottie-web)). It wraps the `loadAnimation` of the lottie-web your
-app imports, once, however many times it is imported. It also exports `attachPoster(animation, container)` for an
-animation created by another copy of lottie-web (for example `lottie-web/build/player/lottie_light`).
+app imports, once, however many times it is imported. It also exports `attachPoster(animation, container, path)` for an
+animation created by another copy of lottie-web (for example `lottie-web/build/player/lottie_light`); `path` is the address
+the animation is loaded from, if it is loaded from one.
 
 ### Constants
 
@@ -350,8 +372,8 @@ folder the format defines, so players and readers skip it.
 
 For the web library:
 
-- **No network access of its own.** The only request it may make is reading `config.src` again in
-  `withPoster` — the same address your player already loads.
+- **Only your own addresses.** It may make two requests, both to where your player already loads the file: the
+  `poster.webp` beside a file on an [assets link](#files-on-an-assets-link), and `config.src` once more in `withPoster`.
 - **No dependencies.** The dotLottie archive is read by the library itself, with every offset checked against the
   file's length.
 - **Bounded memory.** An archive whose poster would inflate past 16 MB, or whose animation would pass 128 MB, is

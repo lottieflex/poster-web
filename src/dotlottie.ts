@@ -16,13 +16,14 @@
  * A file without a poster is untouched. Nothing is drawn on the canvas: the poster is the canvas's CSS background, and
  * the player's first frame covers it.
  *
- * Where the file comes from: `config.data` when the player was given its bytes or JSON, else `config.src`, read once
- * more here (the browser usually answers it from its cache). Nothing else is ever fetched.
+ * Where the poster comes from: for a file on a LottieFlex asset link, the image published beside it (`poster.webp`),
+ * which does not wait for the file. Else the file: `config.data` when the player was given its bytes or JSON, or
+ * `config.src`, read once more here (the browser usually answers it from its cache). Nothing else is ever fetched.
  *
  * No import of the player itself: any object with `addEventListener` / `removeEventListener` and dotLottie's
  * events (`load`, `render`, `loadError`, `destroy`) works, so it takes no dependency and no version of the player.
  */
-import { readLottieFlexPoster } from './index.js';
+import { linkedPosterUrl, readLottieFlexPoster } from './index.js';
 
 /** The part of a dotLottie player this needs. */
 export interface DotLottieLike {
@@ -49,6 +50,18 @@ async function sourceBytes(source: DotLottieSource): Promise<Parameters<typeof r
   }
 }
 
+/** The address of the image published beside the file, once it has loaded; `null` when there is none. */
+function besideFile(source: DotLottieSource): Promise<string | null> {
+  const url = source.data === undefined ? linkedPosterUrl(source.src) : null;
+  if (!url) return Promise.resolve(null);
+  return new Promise((done) => {
+    const image = new Image();
+    image.onload = () => done(url);
+    image.onerror = () => done(null);
+    image.src = url;
+  });
+}
+
 /**
  * Shows the poster of the player's file on its canvas until the animation draws, and keeps it when the file cannot
  * play. Returns a function that removes it (the player's `destroy` does too).
@@ -71,12 +84,12 @@ export function withPoster<T extends DotLottieLike>(player: T, source: DotLottie
   const hide = () => {
     if (!url) return;
     Object.assign(style, before);
-    URL.revokeObjectURL(url);
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
     url = undefined;
   };
-  const show = (image: Blob) => {
+  const show = (image: Blob | string) => {
     if (removed || url || (drawn && !failed)) return;
-    url = URL.createObjectURL(image);
+    url = typeof image === 'string' ? image : URL.createObjectURL(image);
     Object.assign(style, {
       backgroundImage: `url("${url}")`,
       backgroundSize: 'contain',
@@ -108,9 +121,12 @@ export function withPoster<T extends DotLottieLike>(player: T, source: DotLottie
   player.addEventListener('loadError', onLoadError);
   player.addEventListener('destroy', remove);
 
-  const poster = sourceBytes(source)
-    .then((bytes) => (bytes === null ? null : readLottieFlexPoster(bytes)))
-    .then((read) => read?.image ?? null)
+  const poster: Promise<Blob | string | null> = besideFile(source)
+    .then(async (beside) => {
+      if (beside) return beside;
+      const bytes = await sourceBytes(source);
+      return bytes === null ? null : ((await readLottieFlexPoster(bytes))?.image ?? null);
+    })
     .catch(() => null);
   void poster.then((image) => {
     if (image) show(image);
